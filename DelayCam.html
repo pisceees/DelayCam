@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>딜레이 카메라</title>
+<style>
+:root{box-sizing:border-box;--bg:#f4f4f6;--fg:#16161a;--card:#fff;--accent:#e8453c;--muted:#6b6b76}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e0e11;--fg:#f2f2f5;--card:#1b1b20;--muted:#9a9aa5}}
+:root[data-theme="dark"]{--bg:#0e0e11;--fg:#f2f2f5;--card:#1b1b20;--muted:#9a9aa5}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--bg);color:var(--fg);font-family:-apple-system,"Apple SD Gothic Neo",system-ui,sans-serif;font-size:14px;
+padding:max(env(safe-area-inset-top,0px),8px) max(env(safe-area-inset-right,0px),8px) max(env(safe-area-inset-bottom,0px),8px) max(env(safe-area-inset-left,0px),8px)}
+.app{height:100%;display:flex;flex-direction:column;gap:8px}
+.view{position:relative;flex:1;min-height:0;background:#000;border-radius:16px;overflow:hidden}
+canvas{width:100%;height:100%;object-fit:contain;display:block}
+#msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;padding:20px;font-size:14px;line-height:1.5}
+#badge{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.55);color:#fff;padding:3px 10px;border-radius:99px;font-size:12px}
+.panel{background:var(--card);border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;overflow-y:auto}
+@media (orientation:landscape){
+ .app{flex-direction:row}
+ .panel{width:min(320px,42vw);flex:none}
+}
+.row{display:flex;gap:8px;align-items:center}
+.row span.l{flex:none;width:44px;color:var(--muted)}
+.row b{flex:none;width:44px;text-align:right}
+input[type=range]{flex:1;min-width:0;margin:2px 0;accent-color:var(--accent)}
+button,select{font:inherit;border:0;border-radius:10px;padding:9px 8px;background:var(--bg);color:var(--fg);cursor:pointer}
+select{flex:1;min-width:0}
+button.p{background:var(--accent);color:#fff;font-weight:600}
+button.on{background:var(--accent);color:#fff}
+.chips{display:flex;gap:6px;flex:none}
+.btns button{flex:1}
+small{color:var(--muted)}
+#st{margin:0;font-size:12px;min-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="view">
+  <canvas id="cv" width="720" height="960"></canvas>
+  <div id="badge" hidden></div>
+  <div id="msg"><div>시작을 누르면 카메라가 켜지고,<br>설정한 시간 전의 내 모습이 보여요.</div></div>
+</div>
+<div class="panel">
+  <div class="row"><span class="l">지연</span><input type="range" id="sl" min="1" max="20" value="5"><b><span id="n">5</span>초</b></div>
+  <div class="row"><span class="l">배율</span><input type="range" id="zs" min="1" max="5" step="0.1" value="1"><b><span id="zv">1.0</span>x</b></div>
+  <div class="row">
+    <div class="chips" id="qch"><button data-q="low">낮음</button><button data-q="mid" class="on">보통</button><button data-q="high">높음</button></div>
+    <select id="lens"><option value="">렌즈</option></select>
+  </div>
+  <div class="row btns">
+    <button class="p" id="go" style="flex:2">▶ 시작</button>
+    <button id="rec" style="flex:2">⏺ 녹화</button>
+    <button id="flip">🔄</button>
+  </div>
+  <p id="st"><small>영상은 기기 안에서만 처리돼요.</small></p>
+</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d'),msg=$('msg'),badge=$('badge'),sl=$('sl'),st=$('st');
+const MAX=20,FPS=10,Q={low:480,mid:960,high:1440},RES={low:640,mid:1280,high:1920};
+let delay=5,zoom=1,qual='mid',facing='environment',deviceId=null;
+let stream=null,frames=[],timer=null,raf=null,busy=false,cur=null,curF=null,decoding=false;
+let rec=null,chunks=[],recMime='',recStart=0;
+const vid=document.createElement('video');vid.muted=true;vid.playsInline=true;vid.setAttribute('playsinline','');
+const oc=document.createElement('canvas'),octx=oc.getContext('2d');
+const say=t=>st.innerHTML='<small>'+t+'</small>';
+
+function setDelay(s){delay=+s;sl.value=s;$('n').textContent=s}
+sl.oninput=()=>setDelay(sl.value);
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>setDelay(b.dataset.s));
+$('zs').oninput=e=>{zoom=+e.target.value;$('zv').textContent=zoom.toFixed(1)};
+document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{
+  qual=b.dataset.q;document.querySelectorAll('[data-q]').forEach(x=>x.classList.toggle('on',x===b));
+  frames=[];if(stream)start()});
+$('lens').onchange=e=>{deviceId=e.target.value||null;if(stream)start()};
+
+async function start(){
+  stop();
+  const v=deviceId?{deviceId:{exact:deviceId}}:{facingMode:facing};
+  v.width={ideal:RES[qual]};
+  try{stream=await navigator.mediaDevices.getUserMedia({video:v,audio:false})}
+  catch(e){msg.hidden=false;msg.innerHTML='<div>카메라를 열 수 없어요.<br><small style="color:#ccc">앱 안 미리보기에서는 카메라가 막혀요.<br>일반 웹 주소로 열면 작동해요.</small></div>';return}
+  vid.srcObject=stream;await vid.play();
+  const vw=vid.videoWidth||640,vh=vid.videoHeight||480;
+  cv.width=720;cv.height=Math.round(720*vh/vw);
+  msg.hidden=true;badge.hidden=false;$('go').textContent='■ 정지';
+  timer=setInterval(capture,1000/FPS);raf=requestAnimationFrame(draw);
+  loadLenses();
+}
+async function loadLenses(){
+  try{
+    const cur=stream.getVideoTracks()[0].getSettings().deviceId;
+    const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+    const s=$('lens');s.innerHTML='';
+    ds.forEach((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||('카메라 '+(i+1));if(d.deviceId===cur)o.selected=true;s.appendChild(o)});
+  }catch(e){}
+}
+function capture(){
+  if(vid.readyState<2||busy)return;
+  const vw=vid.videoWidth,vh=vid.videoHeight,sw=vw/zoom,sh=vh/zoom;
+  oc.width=Math.min(Q[qual],Math.round(sw));oc.height=Math.round(oc.width*sh/sw);
+  octx.drawImage(vid,(vw-sw)/2,(vh-sh)/2,sw,sh,0,0,oc.width,oc.height);
+  busy=true;const t=performance.now();
+  oc.toBlob(b=>{busy=false;if(b)frames.push({t,b});
+    const cut=performance.now()-(MAX+2)*1000;while(frames.length&&frames[0].t<cut)frames.shift()},'image/jpeg',0.82);
+}
+function draw(){
+  const target=performance.now()-delay*1000;let f=null;
+  for(let i=frames.length-1;i>=0;i--){if(frames[i].t<=target){f=frames[i];break}}
+  if(f&&f!==curF&&!decoding){decoding=true;curF=f;
+    createImageBitmap(f.b).then(bm=>{if(cur)cur.close();cur=bm}).catch(()=>{}).finally(()=>decoding=false)}
+  if(f&&cur){
+    if(!rec&&(cv.width!==cur.width||cv.height!==cur.height)){cv.width=cur.width;cv.height=cur.height}
+    ctx.fillStyle='#000';ctx.fillRect(0,0,cv.width,cv.height);ctx.save();
+    if(facing==='user'&&!deviceId){ctx.translate(cv.width,0);ctx.scale(-1,1)}
+    const k=Math.min(cv.width/cur.width,cv.height/cur.height),w=cur.width*k,h=cur.height*k;ctx.drawImage(cur,(cv.width-w)/2,(cv.height-h)/2,w,h);ctx.restore();
+    badge.textContent=(rec?'⏺ '+Math.round((performance.now()-recStart)/1000)+'초 · ':'● ')+delay+'초 전';
+  }else{
+    const have=frames.length?(performance.now()-frames[0].t)/1000:0;
+    ctx.fillStyle='#000';ctx.fillRect(0,0,cv.width,cv.height);
+    ctx.fillStyle='#fff';ctx.font='28px sans-serif';ctx.textAlign='center';
+    ctx.fillText('버퍼링 중… '+Math.max(0,Math.ceil(delay-have))+'초',cv.width/2,cv.height/2);
+    badge.textContent='대기 중';
+  }
+  raf=requestAnimationFrame(draw);
+}
+function stop(){
+  if(rec)rec.stop();
+  clearInterval(timer);cancelAnimationFrame(raf);
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  frames=[];curF=null;if(cur){cur.close();cur=null}
+  badge.hidden=true;$('go').textContent='▶ 시작';
+}
+$('go').onclick=()=>stream?(stop(),msg.hidden=false):start();
+$('flip').onclick=()=>{facing=facing==='user'?'environment':'user';deviceId=null;if(stream)start()};
+
+function pickMime(){
+  if(!window.MediaRecorder)return null;
+  for(const m of['video/mp4','video/webm;codecs=vp9','video/webm'])if(MediaRecorder.isTypeSupported(m))return m;
+  return '';
+}
+$('rec').onclick=()=>{
+  if(rec){rec.stop();return}
+  if(!stream){say('먼저 시작을 눌러 주세요.');return}
+  recMime=pickMime();
+  if(recMime===null||!cv.captureStream){say('이 브라우저는 녹화를 지원하지 않아요.');return}
+  try{
+    rec=new MediaRecorder(cv.captureStream(30),recMime?{mimeType:recMime,videoBitsPerSecond:8e6}:{});
+  }catch(e){rec=null;say('녹화를 시작할 수 없어요.');return}
+  chunks=[];const r=rec;
+  r.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  r.onstop=()=>saveRec(r);
+  r.start(1000);recStart=performance.now();
+  $('rec').textContent='⏹ 중지';$('rec').classList.add('on');say('녹화 중…');
+};
+async function saveRec(r){
+  rec=null;$('rec').textContent='⏺ 녹화';$('rec').classList.remove('on');
+  const type=(r.mimeType||recMime||'video/webm').split(';')[0];
+  const blob=new Blob(chunks,{type});
+  if(!blob.size){say('녹화된 내용이 없어요.');return}
+  try{
+    const name='delay-cam-'+Date.now()+(type.includes('mp4')?'.mp4':'.webm');
+    const d=window.claude&&await window.claude.use('downloads');
+    if(!d){
+      const file=new File([blob],name,{type});
+      if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});say('저장 완료 또는 공유됐어요.');return}
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();say('다운로드를 시작했어요.');return}
+    await d.save({filename:name,data:blob});
+    say('저장 요청을 보냈어요.');
+  }catch(e){say(e&&(e.code==='declined'||e.name==='AbortError')?'저장을 취소했어요.':'저장에 실패했어요.')}
+}
+</script>
+</body>
+</html>
