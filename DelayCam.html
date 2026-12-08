@@ -91,7 +91,7 @@ input[type=range]{accent-color:#fff}
 </div>
 
 <button id="sv" hidden>💾 카메라롤에 저장</button>
-<div id="start"><div id="smsg">카메라를 켜고 n초 전의 영상을 보여줘요.</div><button id="go">▶ START</button><div style="opacity:.5;font-size:12px">v2.2</div></div>
+<div id="start"><div id="smsg">카메라를 켜고 n초 전의 영상을 보여줘요.</div><button id="go">▶ START</button><div style="opacity:.5;font-size:12px">v2.3</div></div>
 <div id="rp" hidden><video id="rv" controls playsinline></video><div class="row"><button id="rsave">저장 / 공유</button><button id="rclose">닫기</button></div></div>
 
 <script>
@@ -148,7 +148,7 @@ async function start(){
     const id=stream.getVideoTracks()[0].getSettings().deviceId;di=devs.findIndex(d=>d.deviceId===id)}catch(e){}
 }
 function halt(){
-  ['live','delay'].forEach(k=>R[k]&&R[k].stop());
+  ['live','delay'].forEach(k=>recStop(k));
   clearInterval(timer);cancelAnimationFrame(raf);
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
   frames=[];tot=0;pruned=false;curF=null;if(cur){cur.close();cur=null}
@@ -326,7 +326,7 @@ function popBody(kind){
       $('pr').value=br;$('pb').textContent=br+' Mbps';
       const avg=frames.length?tot/frames.length:(vid.videoWidth*vid.videoHeight*.12||2e5);
       const secs=ch.length?(performance.now()-ch[0].t)/1000:0,rate=secs>3?chBytes/secs:br*125000;
-      $('pe').innerHTML='카메라 실제: '+(camInfo||'-')+'<br>버퍼 저장: '+capFps+'fps · '+(wc?'H.264':'JPEG')+' · 지연 가능 약 '+Math.min(MAX,Math.round(BUDGET/(wc?rate:avg*fps)))+'초<br>녹화 약 '+Math.round(br*7.5)+'MB/분<br>v2.2';
+      $('pe').innerHTML='카메라 실제: '+(camInfo||'-')+'<br>버퍼 저장: '+capFps+'fps · '+(wc?'H.264':'JPEG')+' · 지연 가능 약 '+Math.min(MAX,Math.round(BUDGET/(wc?rate:avg*fps)))+'초<br>녹화 약 '+Math.round(br*7.5)+'MB/분<br>v2.3';
     };
     $('pr').oninput=e=>{br=+e.target.value;show()};$('pr').onchange=()=>wcReset();
     show();
@@ -355,19 +355,33 @@ $('sync').onclick=()=>pop('sync');
 
 /* 녹화 */
 function rec(kind){
-  if(R[kind]){R[kind].stop();return}
+  if(R[kind]){recStop(kind);return}
   const c=kind==='live'?lv:cv;
   if(!stream||!window.MediaRecorder||!c.captureStream)return;
   const m=['video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x))||'';
   let r;try{const direct=kind==='live'&&zoom===1&&!mir();const vs=direct?stream.getVideoTracks():c.captureStream(fps).getVideoTracks();
     const at=!audioOn?null:(kind==='live'?stream.getAudioTracks()[0]:(adest&&adest.stream.getAudioTracks()[0]));
     r=new MediaRecorder(new MediaStream(at?[...vs,at]:vs),m?{mimeType:m,videoBitsPerSecond:br*1e6}:{})}catch(e){return}
-  const ch=[];r.ondataavailable=e=>{if(e.data&&e.data.size)ch.push(e.data)};
-  r.onstop=async()=>{R[kind]=null;$('r'+kind).classList.remove('on');
+  const ch=[];let done=false;
+  r.ondataavailable=e=>{if(e.data&&e.data.size)ch.push(e.data)};
+  r.fin=async()=>{
+    if(done)return;done=true;
+    if(R[kind]===r)R[kind]=null;
+    $('r'+kind).classList.remove('on');
     if(!ch.length)return;
     last=new Blob(ch,{type:(r.mimeType||m||'video/webm').split(';')[0]});$('replay').classList.remove('dis');
     pending=last;if(await trySave(last,kind))pending=null;else $('sv').hidden=false};
+  r.onstop=r.fin;r.onerror=r.fin;
+  audioCtx();
   R[kind]=r;r.start(1000);$('r'+kind).classList.add('on');
+}
+/* 종료: 누르는 즉시 버튼을 되돌리고, stop 이벤트가 안 오면 2.5초 뒤 강제로 마무리해요 */
+function recStop(kind){
+  const r=R[kind];if(!r)return;
+  R[kind]=null;$('r'+kind).classList.remove('on');
+  try{if(r.state==='recording')r.requestData()}catch(e){}
+  try{if(r.state!=='inactive')r.stop()}catch(e){}
+  setTimeout(()=>r.fin&&r.fin(),2500);
 }
 $('rlive').onclick=()=>rec('live');
 $('rdelay').onclick=()=>rec('delay');
