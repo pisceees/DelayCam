@@ -42,9 +42,8 @@ input[type=range]{accent-color:#fff}
 .px{position:absolute;top:6px;right:8px;width:26px;height:26px;border:0;border-radius:50%;background:#ffffff26;color:#fff;font-size:13px;line-height:1;padding:0}
 #pop input{width:100%;margin:10px 0}
 .chips{display:flex;gap:8px}
-#ll{display:flex;flex-direction:column;gap:8px;margin-top:10px}
-#ll button{border:0;border-radius:10px;padding:10px 12px;background:#3a3a3c;color:#fff;font:inherit;text-align:left}
-#ll button small{display:block;opacity:.6;font-size:11px;margin-top:2px}
+#ll{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#ll button{flex:1 1 auto;border:0;border-radius:10px;padding:9px 12px;background:#3a3a3c;color:#fff;font:inherit}
 #ll button.sel{background:#fff;color:#000}
 .chips button.sel{background:#fff!important;color:#000!important}
 .chips button{flex:1;border:0;border-radius:10px;padding:9px;background:#3a3a3c;color:#fff;font:inherit}
@@ -70,7 +69,7 @@ input[type=range]{accent-color:#fff}
     <button class="b rec" id="rdelay"><i></i>Rec Delay</button>
   </div>
   <div class="col" id="R">
-    <div id="tm">5.0s</div>
+    <div id="tm">0.0s</div>
     <button class="b" id="buf"><i>◷</i>Buffer</button>
     <button class="b" id="re"><i>RE</i>Rewind</button>
     <button class="b" id="lens"><i>◎</i>Lens</button>
@@ -88,7 +87,7 @@ input[type=range]{accent-color:#fff}
 <script>
 const $=i=>document.getElementById(i);
 const MAX=60,BUDGET=350e6;
-let delay=5,off=0,zoom=1,res=1920,fps=30,br=8,tot=0,pruned=false,lastCap=0,capN=0,capFps=0,capT=0,camInfo='',facing='environment',devId=null,devs=[],di=-1,flip=false;
+let delay=0,off=0,zoom=1,res=1920,fps=30,br=8,tot=0,pruned=false,lastCap=0,capN=0,capFps=0,capT=0,camInfo='',facing='environment',devId=null,devs=[],di=-1,flip=false;
 let stream=null,frames=[],timer,raf,busy=false,cur=null,curF=null,dec=false,last=null;
 const R={};let pending=null,wl=null;
 async function keepAwake(){try{if('wakeLock' in navigator&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}}catch(e){}}
@@ -185,14 +184,13 @@ function popBody(kind){
       if(/front|전면/i.test(l))return '전면 카메라';
       if(/ultra/i.test(l))return '후면 초광각';
       if(/tele/i.test(l))return '후면 망원';
-      if(/dual|triple/i.test(l))return '후면 자동 (렌즈 전환)';
       if(/back|후면/i.test(l))return '후면 광각';
       return l||'카메라'};
     p.innerHTML='<div>렌즈 선택</div><div id="ll"></div>';
     const ll=$('ll');
     if(!devs.length)ll.innerHTML='<small style="opacity:.7">카메라를 켠 뒤에 목록이 나와요.</small>';
-    devs.forEach((d,i)=>{const b=document.createElement('button');b.className=i===di?'sel':'';
-      b.innerHTML=nm(d)+'<small>'+(d.label||'')+'</small>';
+    devs.forEach((d,i)=>{if(/dual|triple/i.test(d.label||''))return;const b=document.createElement('button');b.className=i===di?'sel':'';
+      b.textContent=nm(d);
       b.onclick=()=>{di=i;devId=d.deviceId;p.hidden=true;p.dataset.k='';start()};ll.appendChild(b)});
   }else if(kind==='q'){
     p.innerHTML='<div>해상도 (긴 변)</div><div class="chips" id="cr"></div><div style="margin-top:10px">프레임레이트</div><div class="chips" id="cf"></div><div style="margin-top:10px">비트레이트 <b id="pb"></b></div><input type="range" id="pr" min="1" max="60" step="1"><small id="pe" style="opacity:.75;display:block;line-height:1.6"></small>';
