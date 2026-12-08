@@ -42,8 +42,8 @@ input[type=range]{accent-color:#fff}
 .px{position:absolute;top:6px;right:8px;width:26px;height:26px;border:0;border-radius:50%;background:#ffffff26;color:#fff;font-size:13px;line-height:1;padding:0}
 #pop input{width:100%;margin:10px 0}
 .chips{display:flex;gap:8px}
-#ll{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-#ll button{flex:1 1 auto;border:0;border-radius:10px;padding:9px 12px;background:#3a3a3c;color:#fff;font:inherit}
+#ll{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
+#ll button{border:0;border-radius:10px;padding:10px 8px;background:#3a3a3c;color:#fff;font:inherit;text-align:center}
 #ll button.sel{background:#fff;color:#000}
 .chips button.sel{background:#fff!important;color:#000!important}
 .chips button{flex:1;border:0;border-radius:10px;padding:9px;background:#3a3a3c;color:#fff;font:inherit}
@@ -181,12 +181,12 @@ function popBody(kind){
     p.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>set(b.dataset.v));
   }else if(kind==='lens'){
     const nm=d=>{const l=d.label||'';
-      if(/front|전면/i.test(l))return '전면 카메라';
-      if(/ultra|초광각/i.test(l))return '후면 초광각';
-      if(/tele|망원/i.test(l))return '후면 망원';
-      if(/back|후면/i.test(l))return '후면 광각';
-      return l||'카메라'};
-    p.innerHTML='<div>렌즈 선택</div><div id="ll"></div>';
+      if(/front|전면/i.test(l))return 'Front';
+      if(/ultra|초광각/i.test(l))return 'Ultra Wide';
+      if(/tele|망원/i.test(l))return 'Telephoto';
+      if(/back|후면/i.test(l))return 'Wide';
+      return l||'Camera'};
+    p.innerHTML='<div>Lens</div><div id="ll"></div>';
     const ll=$('ll');
     if(!devs.length)ll.innerHTML='<small style="opacity:.7">카메라를 켠 뒤에 목록이 나와요.</small>';
     devs.forEach((d,i)=>{if(/dual|triple|듀얼|트리플/i.test(d.label||''))return;const b=document.createElement('button');b.className=i===di?'sel':'';
