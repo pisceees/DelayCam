@@ -1,4 +1,4 @@
-const C = 'delaycam-v1';
+const C = 'delaycam-v2';
 const FILES = ['./DelayCam.html', './manifest.json', './icon.png'];
 
 self.addEventListener('install', e => {
@@ -21,7 +21,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' })
       .then(r => {
         if (r.ok) { const cp = r.clone(); caches.open(C).then(c => c.put(e.request, cp)); }
         return r;
