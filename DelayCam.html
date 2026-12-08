@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="DelayCam">
+<meta name="apple-mobile-web-app-title" content="DelayC">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="color-scheme" content="dark">
-<title>DelayCam</title>
+<title>DelayC</title>
 <style>
 html,body{margin:0;height:100%;background:#000;color:#fff;overflow:hidden;font-family:-apple-system,"Apple SD Gothic Neo",system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 #stage{position:fixed;inset:0}
@@ -42,6 +42,10 @@ input[type=range]{accent-color:#fff}
 .px{position:absolute;top:6px;right:8px;width:26px;height:26px;border:0;border-radius:50%;background:#ffffff26;color:#fff;font-size:13px;line-height:1;padding:0}
 #pop input{width:100%;margin:10px 0}
 .chips{display:flex;gap:8px}
+#ll{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+#ll button{border:0;border-radius:10px;padding:10px 12px;background:#3a3a3c;color:#fff;font:inherit;text-align:left}
+#ll button small{display:block;opacity:.6;font-size:11px;margin-top:2px}
+#ll button.sel{background:#fff;color:#000}
 .chips button.sel{background:#fff!important;color:#000!important}
 .chips button{flex:1;border:0;border-radius:10px;padding:9px;background:#3a3a3c;color:#fff;font:inherit}
 #start,#rp{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:20px}
@@ -176,6 +180,20 @@ function popBody(kind){
     const set=v=>{delay=+v;$('ps').value=v;$('pv').textContent=(+v).toFixed(1)+'s'};
     $('ps').oninput=e=>set(e.target.value);
     p.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>set(b.dataset.v));
+  }else if(kind==='lens'){
+    const nm=d=>{const l=d.label||'';
+      if(/front|전면/i.test(l))return '전면 카메라';
+      if(/ultra/i.test(l))return '후면 초광각';
+      if(/tele/i.test(l))return '후면 망원';
+      if(/dual|triple/i.test(l))return '후면 자동 (렌즈 전환)';
+      if(/back|후면/i.test(l))return '후면 광각';
+      return l||'카메라'};
+    p.innerHTML='<div>렌즈 선택</div><div id="ll"></div>';
+    const ll=$('ll');
+    if(!devs.length)ll.innerHTML='<small style="opacity:.7">카메라를 켠 뒤에 목록이 나와요.</small>';
+    devs.forEach((d,i)=>{const b=document.createElement('button');b.className=i===di?'sel':'';
+      b.innerHTML=nm(d)+'<small>'+(d.label||'')+'</small>';
+      b.onclick=()=>{di=i;devId=d.deviceId;p.hidden=true;p.dataset.k='';start()};ll.appendChild(b)});
   }else if(kind==='q'){
     p.innerHTML='<div>해상도 (긴 변)</div><div class="chips" id="cr"></div><div style="margin-top:10px">프레임레이트</div><div class="chips" id="cf"></div><div style="margin-top:10px">비트레이트 <b id="pb"></b></div><input type="range" id="pr" min="1" max="60" step="1"><small id="pe" style="opacity:.75;display:block;line-height:1.6"></small>';
     const R2=[[1280,'720p'],[1920,'1080p'],[2560,'1440p'],[3840,'4K']],F2=[24,30,60];
@@ -207,7 +225,7 @@ $('gridb').onclick=()=>{
   const l=(a,p)=>`linear-gradient(${a},transparent calc(${p}% - .5px),#fff7 calc(${p}% - .5px),#fff7 calc(${p}% + .5px),transparent calc(${p}% + .5px))`;
   g.style.backgroundImage=[l('90deg',33.33),l('90deg',66.66),l('0deg',33.33),l('0deg',66.66)].join(',');
 };
-$('lens').onclick=()=>{if(devs.length<2)return;di=(di+1)%devs.length;devId=devs[di].deviceId;start()};
+$('lens').onclick=()=>pop('lens');
 $('qual').onclick=()=>pop('q');
 $('lock').onclick=()=>{const on=!$('ui').classList.contains('lk');$('ui').classList.toggle('lk',on);$('lock').classList.toggle('on',on);$('lt').textContent=on?'Unlock':'Lock';$('pop').hidden=true;$('pop').dataset.k=''};
 $('exit').onclick=()=>{halt();$('smsg').textContent='카메라를 켜고 n초 전의 영상을 보여줘요.';$('start').hidden=false};

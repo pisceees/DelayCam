@@ -1,6 +1,6 @@
 {
-  "name": "DelayCam",
-  "short_name": "DelayCam",
+  "name": "DelayC",
+  "short_name": "DelayC",
   "start_url": "./DelayCam.html",
   "scope": "./",
   "display": "standalone",
