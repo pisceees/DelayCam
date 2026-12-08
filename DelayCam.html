@@ -182,14 +182,14 @@ function popBody(kind){
   }else if(kind==='lens'){
     const nm=d=>{const l=d.label||'';
       if(/front|전면/i.test(l))return '전면 카메라';
-      if(/ultra/i.test(l))return '후면 초광각';
-      if(/tele/i.test(l))return '후면 망원';
+      if(/ultra|초광각/i.test(l))return '후면 초광각';
+      if(/tele|망원/i.test(l))return '후면 망원';
       if(/back|후면/i.test(l))return '후면 광각';
       return l||'카메라'};
     p.innerHTML='<div>렌즈 선택</div><div id="ll"></div>';
     const ll=$('ll');
     if(!devs.length)ll.innerHTML='<small style="opacity:.7">카메라를 켠 뒤에 목록이 나와요.</small>';
-    devs.forEach((d,i)=>{if(/dual|triple/i.test(d.label||''))return;const b=document.createElement('button');b.className=i===di?'sel':'';
+    devs.forEach((d,i)=>{if(/dual|triple|듀얼|트리플/i.test(d.label||''))return;const b=document.createElement('button');b.className=i===di?'sel':'';
       b.textContent=nm(d);
       b.onclick=()=>{di=i;devId=d.deviceId;p.hidden=true;p.dataset.k='';start()};ll.appendChild(b)});
   }else if(kind==='q'){
