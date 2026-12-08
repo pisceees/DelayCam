@@ -51,6 +51,13 @@ input[type=range]{accent-color:#fff}
 #start button,#rp button{border:0;border-radius:14px;padding:14px 28px;font:inherit;font-size:17px;background:#fff;color:#000;font-weight:600}
 #rp video{max-width:100%;max-height:70%;border-radius:12px}
 #rp .row{display:flex;gap:12px}
+@media (orientation:landscape){
+  .col{flex-wrap:nowrap;gap:6px;top:calc(env(safe-area-inset-top,0px) + 50px);max-height:none}
+  #R{max-height:none}
+  #top{top:calc(env(safe-area-inset-top,0px) + 14px);left:calc(max(env(safe-area-inset-left,0px),12px) + 76px);right:calc(max(env(safe-area-inset-right,0px),12px) + 76px)}
+  #pip{right:calc(max(env(safe-area-inset-right,0px),12px) + 76px);bottom:calc(env(safe-area-inset-bottom,0px) + 10px)}
+  #exit{bottom:calc(env(safe-area-inset-bottom,0px) + 8px)}
+}
 [hidden]{display:none!important}
 </style>
 </head>
