@@ -94,13 +94,14 @@ input[type=range]{accent-color:#fff}
 
 <div id="toast" hidden></div>
 <button id="sv" hidden>💾 카메라롤에 저장</button>
-<div id="start"><div id="smsg">카메라를 켜고 n초 전의 영상을 보여줘요.</div><button id="go">▶ START</button><div style="opacity:.5;font-size:12px">v2.5</div></div>
+<div id="start"><div id="smsg">카메라를 켜고 n초 전의 영상을 보여줘요.</div><button id="go">▶ START</button><div style="opacity:.5;font-size:12px">v2.6</div></div>
 <div id="rp" hidden><video id="rv" controls playsinline></video><div class="row"><button id="rsave">저장 / 공유</button><button id="rclose">닫기</button></div></div>
 
 <script>
 const $=i=>document.getElementById(i);
 const MAX=60,BUDGET=350e6;
 /* 소리: 마이크를 지연시간만큼 늦춰서 Rec Delay에 넣어요 */
+let recTier=0;try{recTier=+localStorage.getItem('dc_tier')||0}catch(e){}
 let actx=null,asrc=null,adn=null,adest=null,audioOn=true,syncMs=0;
 try{syncMs=+localStorage.getItem('dc_sync')||0;audioOn=localStorage.getItem('dc_audio')!=='0'}catch(e){}
 function audioCtx(){try{if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state!=='running')actx.resume()}catch(e){}}
@@ -339,7 +340,7 @@ function popBody(kind){
       $('pr').value=br;$('pb').textContent=br+' Mbps';
       const avg=frames.length?tot/frames.length:(vid.videoWidth*vid.videoHeight*.12||2e5);
       const secs=ch.length?(performance.now()-ch[0].t)/1000:0,rate=secs>3?chBytes/secs:br*125000;
-      $('pe').innerHTML='카메라 실제: '+(camInfo||'-')+'<br>버퍼 저장: '+capFps+'fps · '+(wc?'H.264':'JPEG')+' · 지연 가능 약 '+Math.min(MAX,Math.round(BUDGET/(wc?rate:avg*fps)))+'초<br>녹화 약 '+Math.round(br*7.5)+'MB/분<br>v2.5';
+      $('pe').innerHTML='카메라 실제: '+(camInfo||'-')+'<br>버퍼 저장: '+capFps+'fps · '+(wc?'H.264':'JPEG')+' · 지연 가능 약 '+Math.min(MAX,Math.round(BUDGET/(wc?rate:avg*fps)))+'초<br>녹화 약 '+Math.round(br*7.5)+'MB/분<br>v2.6';
     };
     $('pr').oninput=e=>{br=+e.target.value;show()};$('pr').onchange=()=>wcReset();
     show();
@@ -373,26 +374,30 @@ function mkRec(rs,m){
   for(const o of opts){try{return new MediaRecorder(rs,o)}catch(e){}}
   return null;
 }
-function rec(kind){
+function rec(kind,tier){
   if(R[kind]){recStop(kind);return}
+  if(tier==null)tier=recTier;  // 0: 소리 포함 / 1: 영상만 / 2: 영상만 + webm
   const c=kind==='live'?lv:cv;
   if(!stream||!window.MediaRecorder||!c.captureStream)return;
-  const m=['video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x))||'';
-  let r=null;
+  const m=(tier>=2?['video/webm;codecs=vp8','video/webm']:/Android/i.test(navigator.userAgent)?['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']:['video/mp4','video/webm;codecs=vp9,opus','video/webm']).find(x=>MediaRecorder.isTypeSupported(x))||'';
+  let r=null,at=null;
   try{
     const direct=kind==='live'&&zoom===1&&!mir();
     const vs=direct?stream.getVideoTracks():c.captureStream(fps).getVideoTracks();
-    const at=!audioOn?null:(kind==='live'?stream.getAudioTracks()[0]:(adest&&adest.stream.getAudioTracks()[0]));
+    at=(!audioOn||tier>=1)?null:(kind==='live'?stream.getAudioTracks()[0]:(adest&&adest.stream.getAudioTracks()[0]));
     r=(at&&mkRec(new MediaStream([...vs,at]),m))||mkRec(new MediaStream(vs),m);
   }catch(e){toast('녹화 준비 실패: '+(e.message||e.name))}
   if(!r){toast('이 기기에서는 녹화를 시작할 수 없어요');return}
   const ch=[];let done=false;
-  r.ondataavailable=e=>{if(e.data&&e.data.size)ch.push(e.data)};
+  r.ondataavailable=e=>{if(e.data&&e.data.size){ch.push(e.data);if(tier>recTier){recTier=tier;try{localStorage.setItem('dc_tier',tier)}catch(x){}}}};
   r.fin=async()=>{
     if(done)return;done=true;
     if(R[kind]===r)R[kind]=null;
     $('r'+kind).classList.remove('on');
-    if(!ch.length){toast('녹화 데이터가 비어 있어요');return}
+    if(!ch.length){
+      if(tier<2){recTier=(tier===0&&!at)?2:tier+1;try{localStorage.setItem('dc_tier',recTier)}catch(x){}}
+      toast('녹화 데이터가 비어 있어요'+(tier<2?'. 다음 녹화는 '+(recTier===1?'소리 없이':'다른 형식으로')+' 시도해요':''));
+      return}
     last=new Blob(ch,{type:(r.mimeType||m||'video/webm').split(';')[0]});$('replay').classList.remove('dis');
     pending=last;if(await trySave(last,kind))pending=null;else $('sv').hidden=false};
   r.onstop=r.fin;r.onerror=e=>{toast('녹화 오류: '+((e.error&&e.error.name)||''));r.fin()};
