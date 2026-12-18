@@ -91,7 +91,7 @@ input[type=range]{accent-color:#fff}
 </div>
 
 <button id="sv" hidden>💾 카메라롤에 저장</button>
-<div id="start"><div id="smsg">카메라를 켜고 n초 전의 영상을 보여줘요.</div><button id="go">▶ START</button><div style="opacity:.5;font-size:12px">v2.3</div></div>
+<div id="start"><div id="smsg">카메라를 켜고 n초 전의 영상을 보여줘요.</div><button id="go">▶ START</button><div style="opacity:.5;font-size:12px">v2.4</div></div>
 <div id="rp" hidden><video id="rv" controls playsinline></video><div class="row"><button id="rsave">저장 / 공유</button><button id="rclose">닫기</button></div></div>
 
 <script>
@@ -117,7 +117,17 @@ async function keepAwake(){try{if('wakeLock' in navigator&&!wl){wl=await navigat
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&stream)keepAwake()});
 new ResizeObserver(()=>document.documentElement.style.setProperty('--ph',$('pip').offsetHeight+'px')).observe($('pip'));
 const fname=(b,k)=>'delaycam-'+k+'-'+Date.now()+(b.type.includes('mp4')?'.mp4':'.webm');
+async function saveAndroid(b,k){
+  AndroidBridge.begin(fname(b,k),b.type);
+  for(let o=0;o<b.size;o+=786432){
+    const u=new Uint8Array(await b.slice(o,o+786432).arrayBuffer());let bin='';
+    for(let i=0;i<u.length;i+=32768)bin+=String.fromCharCode.apply(null,u.subarray(i,i+32768));
+    AndroidBridge.chunk(btoa(bin));
+  }
+  AndroidBridge.end();
+}
 async function trySave(b,k){
+  if(window.AndroidBridge){try{await saveAndroid(b,k);return true}catch(e){return false}}
   try{const f=new File([b],fname(b,k),{type:b.type});
     if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return true}
   }catch(e){if(e.name==='AbortError')return true}
@@ -326,7 +336,7 @@ function popBody(kind){
       $('pr').value=br;$('pb').textContent=br+' Mbps';
       const avg=frames.length?tot/frames.length:(vid.videoWidth*vid.videoHeight*.12||2e5);
       const secs=ch.length?(performance.now()-ch[0].t)/1000:0,rate=secs>3?chBytes/secs:br*125000;
-      $('pe').innerHTML='카메라 실제: '+(camInfo||'-')+'<br>버퍼 저장: '+capFps+'fps · '+(wc?'H.264':'JPEG')+' · 지연 가능 약 '+Math.min(MAX,Math.round(BUDGET/(wc?rate:avg*fps)))+'초<br>녹화 약 '+Math.round(br*7.5)+'MB/분<br>v2.3';
+      $('pe').innerHTML='카메라 실제: '+(camInfo||'-')+'<br>버퍼 저장: '+capFps+'fps · '+(wc?'H.264':'JPEG')+' · 지연 가능 약 '+Math.min(MAX,Math.round(BUDGET/(wc?rate:avg*fps)))+'초<br>녹화 약 '+Math.round(br*7.5)+'MB/분<br>v2.4';
     };
     $('pr').oninput=e=>{br=+e.target.value;show()};$('pr').onchange=()=>wcReset();
     show();
