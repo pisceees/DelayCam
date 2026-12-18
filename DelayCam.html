@@ -33,7 +33,9 @@ input[type=range]{accent-color:#fff}
 .b.on i{background:#f44;color:#fff}
 .b.dis{opacity:.32}
 .b.rec i{background:#d33;box-shadow:inset 0 0 0 3px #fff;color:#fff}
-.b.rec.on i{border-radius:14px}
+.b.rec.on i{border-radius:50%}
+.b.rec.on i::after{content:'▶';font-size:calc(var(--s)*.42);font-style:normal;padding-left:2px}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px);transform:translateX(-50%);z-index:9;background:#000c;color:#fff;border-radius:12px;padding:10px 16px;font-size:14px;max-width:88%;text-align:center;pointer-events:none}
 #pip{position:absolute;right:max(env(safe-area-inset-right,0px),12px);bottom:calc(env(safe-area-inset-bottom,0px) + 64px);width:min(21vw,119px);border:2px solid #fff;border-radius:10px;overflow:hidden;background:#000}
 #live{width:100%;display:block}
 #pip span{position:absolute;left:4px;top:2px;font-size:10px;background:#0008;padding:0 4px;border-radius:4px}
@@ -90,8 +92,9 @@ input[type=range]{accent-color:#fff}
   <div id="pop" hidden></div>
 </div>
 
+<div id="toast" hidden></div>
 <button id="sv" hidden>💾 카메라롤에 저장</button>
-<div id="start"><div id="smsg">카메라를 켜고 n초 전의 영상을 보여줘요.</div><button id="go">▶ START</button><div style="opacity:.5;font-size:12px">v2.4</div></div>
+<div id="start"><div id="smsg">카메라를 켜고 n초 전의 영상을 보여줘요.</div><button id="go">▶ START</button><div style="opacity:.5;font-size:12px">v2.5</div></div>
 <div id="rp" hidden><video id="rv" controls playsinline></video><div class="row"><button id="rsave">저장 / 공유</button><button id="rclose">닫기</button></div></div>
 
 <script>
@@ -336,7 +339,7 @@ function popBody(kind){
       $('pr').value=br;$('pb').textContent=br+' Mbps';
       const avg=frames.length?tot/frames.length:(vid.videoWidth*vid.videoHeight*.12||2e5);
       const secs=ch.length?(performance.now()-ch[0].t)/1000:0,rate=secs>3?chBytes/secs:br*125000;
-      $('pe').innerHTML='카메라 실제: '+(camInfo||'-')+'<br>버퍼 저장: '+capFps+'fps · '+(wc?'H.264':'JPEG')+' · 지연 가능 약 '+Math.min(MAX,Math.round(BUDGET/(wc?rate:avg*fps)))+'초<br>녹화 약 '+Math.round(br*7.5)+'MB/분<br>v2.4';
+      $('pe').innerHTML='카메라 실제: '+(camInfo||'-')+'<br>버퍼 저장: '+capFps+'fps · '+(wc?'H.264':'JPEG')+' · 지연 가능 약 '+Math.min(MAX,Math.round(BUDGET/(wc?rate:avg*fps)))+'초<br>녹화 약 '+Math.round(br*7.5)+'MB/분<br>v2.5';
     };
     $('pr').oninput=e=>{br=+e.target.value;show()};$('pr').onchange=()=>wcReset();
     show();
@@ -364,26 +367,39 @@ $('go').onclick=()=>{audioCtx();start()};
 $('sync').onclick=()=>pop('sync');
 
 /* 녹화 */
+function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{e.hidden=true},5000)}
+function mkRec(rs,m){
+  const opts=[m?{mimeType:m,videoBitsPerSecond:br*1e6}:null,m?{mimeType:m}:null,{}].filter(x=>x);
+  for(const o of opts){try{return new MediaRecorder(rs,o)}catch(e){}}
+  return null;
+}
 function rec(kind){
   if(R[kind]){recStop(kind);return}
   const c=kind==='live'?lv:cv;
   if(!stream||!window.MediaRecorder||!c.captureStream)return;
   const m=['video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x))||'';
-  let r;try{const direct=kind==='live'&&zoom===1&&!mir();const vs=direct?stream.getVideoTracks():c.captureStream(fps).getVideoTracks();
+  let r=null;
+  try{
+    const direct=kind==='live'&&zoom===1&&!mir();
+    const vs=direct?stream.getVideoTracks():c.captureStream(fps).getVideoTracks();
     const at=!audioOn?null:(kind==='live'?stream.getAudioTracks()[0]:(adest&&adest.stream.getAudioTracks()[0]));
-    r=new MediaRecorder(new MediaStream(at?[...vs,at]:vs),m?{mimeType:m,videoBitsPerSecond:br*1e6}:{})}catch(e){return}
+    r=(at&&mkRec(new MediaStream([...vs,at]),m))||mkRec(new MediaStream(vs),m);
+  }catch(e){toast('녹화 준비 실패: '+(e.message||e.name))}
+  if(!r){toast('이 기기에서는 녹화를 시작할 수 없어요');return}
   const ch=[];let done=false;
   r.ondataavailable=e=>{if(e.data&&e.data.size)ch.push(e.data)};
   r.fin=async()=>{
     if(done)return;done=true;
     if(R[kind]===r)R[kind]=null;
     $('r'+kind).classList.remove('on');
-    if(!ch.length)return;
+    if(!ch.length){toast('녹화 데이터가 비어 있어요');return}
     last=new Blob(ch,{type:(r.mimeType||m||'video/webm').split(';')[0]});$('replay').classList.remove('dis');
     pending=last;if(await trySave(last,kind))pending=null;else $('sv').hidden=false};
-  r.onstop=r.fin;r.onerror=r.fin;
+  r.onstop=r.fin;r.onerror=e=>{toast('녹화 오류: '+((e.error&&e.error.name)||''));r.fin()};
   audioCtx();
-  R[kind]=r;r.start(1000);$('r'+kind).classList.add('on');
+  R[kind]=r;
+  try{r.start(1000)}catch(e){R[kind]=null;toast('녹화 시작 실패: '+(e.message||e.name));return}
+  $('r'+kind).classList.add('on');
 }
 /* 종료: 누르는 즉시 버튼을 되돌리고, stop 이벤트가 안 오면 2.5초 뒤 강제로 마무리해요 */
 function recStop(kind){
